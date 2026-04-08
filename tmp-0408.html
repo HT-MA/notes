@@ -1,0 +1,695 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>中国地图旅游记录 - 足迹印记</title>
+    <!-- 引入 ECharts 4.9 核心库和内置中国地图 (稳定版，支持点击交互) -->
+    <script src="https://cdn.jsdelivr.net/npm/echarts@4.9.0/dist/echarts.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/echarts@4.9.0/map/js/china.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            user-select: none; /* 避免拖动时影响点击，但不影响输入框 */
+        }
+
+        body {
+            background: linear-gradient(145deg, #eef2f5 0%, #d9e2e8 100%);
+            font-family: 'Segoe UI', 'Roboto', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+            padding: 20px;
+            min-height: 100vh;
+        }
+
+        /* 主容器：地图 + 右侧面板 */
+        .travel-container {
+            max-width: 1400px;
+            margin: 0 auto;
+            background: rgba(255,255,255,0.75);
+            border-radius: 48px;
+            box-shadow: 0 20px 35px -12px rgba(0,0,0,0.25);
+            backdrop-filter: blur(2px);
+            overflow: hidden;
+            transition: all 0.3s ease;
+        }
+
+        /* 头部标题 */
+        .header {
+            background: #2c3e2fdd;
+            background: linear-gradient(135deg, #2a5c3e, #1d3e2c);
+            padding: 20px 32px;
+            color: white;
+            border-bottom: 1px solid rgba(255,215,150,0.5);
+        }
+        .header h1 {
+            font-weight: 600;
+            font-size: 1.9rem;
+            letter-spacing: 1px;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+        .header h1:before {
+            content: "📍";
+            font-size: 2rem;
+        }
+        .header p {
+            opacity: 0.85;
+            margin-top: 8px;
+            font-size: 0.9rem;
+        }
+
+        /* 两列布局 */
+        .map-and-journal {
+            display: flex;
+            flex-wrap: wrap;
+        }
+
+        /* 地图区域 */
+        .map-section {
+            flex: 1.4;
+            min-width: 280px;
+            background: #fef9e8;
+            padding: 20px;
+            border-right: 1px solid rgba(0,0,0,0.08);
+        }
+        #chinaMap {
+            width: 100%;
+            height: 550px;
+            background: #fefaf0;
+            border-radius: 32px;
+            box-shadow: 0 8px 20px rgba(0,0,0,0.1);
+            transition: 0.2s;
+        }
+
+        /* 右侧记录面板 */
+        .record-section {
+            flex: 1;
+            min-width: 320px;
+            background: #fffef7;
+            padding: 24px 28px;
+            display: flex;
+            flex-direction: column;
+            gap: 24px;
+        }
+
+        /* 城市选择器卡片 */
+        .city-selector {
+            background: #f3f0e6;
+            border-radius: 28px;
+            padding: 18px 20px;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.05);
+        }
+        .province-name {
+            font-size: 1.5rem;
+            font-weight: 700;
+            color: #2c5a3e;
+            border-left: 6px solid #e6a017;
+            padding-left: 16px;
+            margin-bottom: 16px;
+        }
+        .city-buttons {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 12px;
+            margin-top: 8px;
+        }
+        .city-btn {
+            background: white;
+            border: none;
+            padding: 8px 20px;
+            border-radius: 60px;
+            font-size: 0.95rem;
+            font-weight: 500;
+            color: #2c3e2f;
+            cursor: pointer;
+            transition: all 0.2s;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+        }
+        .city-btn:hover {
+            background: #e6a017;
+            color: white;
+            transform: translateY(-2px);
+        }
+        .city-btn.active {
+            background: #2a5c3e;
+            color: white;
+            box-shadow: 0 4px 8px rgba(0,0,0,0.2);
+        }
+        .no-data-tip {
+            color: #a07e4e;
+            font-style: italic;
+            padding: 12px 0;
+            text-align: center;
+        }
+
+        /* 照片画廊 */
+        .photo-gallery {
+            background: #fefaf0;
+            border-radius: 28px;
+            padding: 18px;
+        }
+        .section-title {
+            font-size: 1.3rem;
+            font-weight: 600;
+            color: #2a5c3e;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            margin-bottom: 16px;
+            border-bottom: 2px dashed #e6cba0;
+            padding-bottom: 8px;
+        }
+        .photo-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+            gap: 16px;
+            margin-bottom: 10px;
+        }
+        .photo-card {
+            background: white;
+            border-radius: 20px;
+            overflow: hidden;
+            box-shadow: 0 6px 14px rgba(0,0,0,0.1);
+            transition: transform 0.2s;
+        }
+        .photo-card:hover {
+            transform: scale(1.02);
+        }
+        .photo-card img {
+            width: 100%;
+            height: 130px;
+            object-fit: cover;
+            display: block;
+        }
+        .photo-placeholder {
+            background: #e9dfc7;
+            height: 130px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: #9b7a4a;
+            font-size: 0.8rem;
+        }
+
+        /* 描述区域 */
+        .description-area {
+            background: #fefaf0;
+            border-radius: 28px;
+            padding: 18px;
+        }
+        .desc-list {
+            max-height: 200px;
+            overflow-y: auto;
+            margin: 12px 0 18px;
+            padding-right: 6px;
+        }
+        .desc-item {
+            background: white;
+            border-radius: 20px;
+            padding: 10px 16px;
+            margin-bottom: 10px;
+            box-shadow: 0 1px 4px rgba(0,0,0,0.05);
+            border-left: 4px solid #e6a017;
+            font-size: 0.9rem;
+            color: #2d3e2a;
+        }
+        .add-desc {
+            display: flex;
+            gap: 12px;
+            margin-top: 12px;
+            flex-wrap: wrap;
+        }
+        .add-desc input {
+            flex: 2;
+            padding: 12px 16px;
+            border: 1px solid #dccfae;
+            border-radius: 40px;
+            font-size: 0.9rem;
+            outline: none;
+            background: white;
+            transition: 0.2s;
+        }
+        .add-desc input:focus {
+            border-color: #e6a017;
+            box-shadow: 0 0 0 2px rgba(230,160,23,0.2);
+        }
+        .add-desc button {
+            background: #2a5c3e;
+            border: none;
+            padding: 0 24px;
+            border-radius: 40px;
+            color: white;
+            font-weight: 600;
+            cursor: pointer;
+            transition: 0.2s;
+        }
+        .add-desc button:hover {
+            background: #e6a017;
+            transform: scale(0.97);
+        }
+        .empty-tip {
+            color: #b29162;
+            text-align: center;
+            padding: 18px;
+            font-style: italic;
+        }
+        footer {
+            text-align: center;
+            padding: 14px;
+            font-size: 0.75rem;
+            color: #6f5b3a;
+            background: #f0ecd9;
+            border-top: 1px solid #e2d5bb;
+        }
+        @media (max-width: 800px) {
+            .map-and-journal {
+                flex-direction: column;
+            }
+            .map-section {
+                border-right: none;
+                border-bottom: 1px solid #ddd1b6;
+            }
+            .photo-grid {
+                grid-template-columns: repeat(auto-fill, minmax(100px, 1fr));
+            }
+        }
+    </style>
+</head>
+<body>
+<div class="travel-container">
+    <div class="header">
+        <h1>🗺️ 华夏足迹 · 旅行记忆</h1>
+        <p>点击地图上的省份 → 选择城市 → 浏览旅行照片 & 记录你的故事</p>
+    </div>
+    <div class="map-and-journal">
+        <!-- 中国地图容器 -->
+        <div class="map-section">
+            <div id="chinaMap"></div>
+            <div style="font-size: 12px; text-align: center; margin-top: 12px; color: #7d6b48;">✨ 点击任意省份，探索城市风光 ✨</div>
+        </div>
+
+        <!-- 右侧记录面板 -->
+        <div class="record-section">
+            <div class="city-selector" id="citySelectorPanel">
+                <div class="province-name" id="selectedProvinceName">🏔️ 未选中省份</div>
+                <div id="cityButtonsContainer" class="city-buttons">
+                    <div class="no-data-tip">点击地图上的省份，显示城市列表</div>
+                </div>
+            </div>
+
+            <div class="photo-gallery">
+                <div class="section-title">
+                    📸 旅行影像
+                </div>
+                <div id="photoGalleryContainer" class="photo-grid">
+                    <div class="empty-tip">✨ 选择城市后，展示旅途中的风景照</div>
+                </div>
+            </div>
+
+            <div class="description-area">
+                <div class="section-title">
+                    📝 记忆描述
+                </div>
+                <div id="descListContainer" class="desc-list">
+                    <div class="empty-tip">✍️ 暂无描述，添加第一条旅行笔记吧~</div>
+                </div>
+                <div class="add-desc">
+                    <input type="text" id="newDescInput" placeholder="写下你在此地的感受、故事..." autocomplete="off">
+                    <button id="addDescBtn">➕ 添加描述</button>
+                </div>
+            </div>
+        </div>
+    </div>
+    <footer>🎒 点击省份 → 选择城市 → 查看照片 & 添加专属记忆 | 数据本地记录，你的旅行日记</footer>
+</div>
+
+<script>
+    // ---------- 旅游数据库 ----------
+    // 省份 -> 城市列表 (用于点击省份后生成城市按钮)
+    const provinceCitiesMap = {
+        "北京市": ["北京市"],
+        "上海市": ["上海市"],
+        "广东省": ["广州市", "深圳市"],
+        "四川省": ["成都市", "九寨沟县"],
+        "云南省": ["昆明市", "丽江市"],
+        "陕西省": ["西安市", "延安市"],
+        "浙江省": ["杭州市", "乌镇"],
+        "江苏省": ["南京市", "苏州市"],
+        "广西壮族自治区": ["桂林市", "南宁市"]
+    };
+
+    // 所有城市详细数据 (照片, 描述数组)  (可扩展)
+    // 为每个城市预设一些精美照片 (来自 picsum 高质量风景风格 + 部分中国风图片ID，都选用自然/建筑类)
+    // 所有照片url稳定且美观
+    const cityData = {};
+
+    // 工具函数: 获取随机或指定照片数组 (统一使用可用的风景图片，确保美观)
+    function initCityPhotos(cityName) {
+        // 照片池，根据不同城市有不同风格 (但使用通用高质图片，增加旅行氛围)
+        const photoPools = {
+            "北京市": ["https://picsum.photos/id/104/300/200", "https://picsum.photos/id/96/300/200", "https://picsum.photos/id/20/300/200"],
+            "上海市": ["https://picsum.photos/id/91/300/200", "https://picsum.photos/id/42/300/200", "https://picsum.photos/id/1/300/200"],
+            "广州市": ["https://picsum.photos/id/179/300/200", "https://picsum.photos/id/127/300/200", "https://picsum.photos/id/57/300/200"],
+            "深圳市": ["https://picsum.photos/id/15/300/200", "https://picsum.photos/id/155/300/200", "https://picsum.photos/id/22/300/200"],
+            "成都市": ["https://picsum.photos/id/129/300/200", "https://picsum.photos/id/28/300/200", "https://picsum.photos/id/60/300/200"],
+            "九寨沟县": ["https://picsum.photos/id/104/300/200", "https://picsum.photos/id/169/300/200", "https://picsum.photos/id/29/300/200"],
+            "昆明市": ["https://picsum.photos/id/80/300/200", "https://picsum.photos/id/30/300/200", "https://picsum.photos/id/44/300/200"],
+            "丽江市": ["https://picsum.photos/id/126/300/200", "https://picsum.photos/id/35/300/200", "https://picsum.photos/id/97/300/200"],
+            "西安市": ["https://picsum.photos/id/119/300/200", "https://picsum.photos/id/164/300/200", "https://picsum.photos/id/39/300/200"],
+            "延安市": ["https://picsum.photos/id/158/300/200", "https://picsum.photos/id/88/300/200", "https://picsum.photos/id/50/300/200"],
+            "杭州市": ["https://picsum.photos/id/62/300/200", "https://picsum.photos/id/17/300/200", "https://picsum.photos/id/66/300/200"],
+            "乌镇": ["https://picsum.photos/id/10/300/200", "https://picsum.photos/id/56/300/200", "https://picsum.photos/id/76/300/200"],
+            "南京市": ["https://picsum.photos/id/21/300/200", "https://picsum.photos/id/132/300/200", "https://picsum.photos/id/48/300/200"],
+            "苏州市": ["https://picsum.photos/id/98/300/200", "https://picsum.photos/id/37/300/200", "https://picsum.photos/id/78/300/200"],
+            "桂林市": ["https://picsum.photos/id/82/300/200", "https://picsum.photos/id/85/300/200", "https://picsum.photos/id/26/300/200"],
+            "南宁市": ["https://picsum.photos/id/101/300/200", "https://picsum.photos/id/173/300/200", "https://picsum.photos/id/74/300/200"]
+        };
+        const defaultPhotos = ["https://picsum.photos/id/13/300/200", "https://picsum.photos/id/52/300/200", "https://picsum.photos/id/68/300/200"];
+        if (photoPools[cityName]) return [...photoPools[cityName]];
+        // 默认一些风景优美的照片
+        return [...defaultPhotos];
+    }
+
+    // 初始化城市描述 (预置一些文艺风格的旅行笔记)
+    function initCityDescriptions(cityName) {
+        const defaultDescs = {
+            "北京市": ["站在景山俯瞰故宫，历史在红墙金瓦间流淌。", "长城脚下的秋色，宛如金色的巨龙。", "胡同里的一碗炸酱面，地道京味儿。"],
+            "上海市": ["外滩的夜风，吹过百年繁华。", "武康路的老洋房，藏着旧时光。", "迪士尼的烟花，点亮童年梦想。"],
+            "广州市": ["早茶的一笼虾饺，是广州的烟火气。", "珠江夜游，小蛮腰璀璨如星。", "沙面岛的欧陆风情，惬意漫步。"],
+            "深圳市": ["深圳湾公园，骑行看海与日落。", "世界之窗，微缩地球村。", "华侨城创意园，艺术与活力的碰撞。"],
+            "成都市": ["熊猫基地的滚滚，萌化人心。", "人民公园的盖碗茶，巴适得很。", "锦里古街，红灯笼下的川西风情。"],
+            "九寨沟县": ["五花海的琉璃水色，人间仙境。", "诺日朗瀑布，彩虹挂山间。", "秋天的彩林，上帝打翻的调色盘。"],
+            "昆明市": ["滇池边与红嘴鸥共舞。", "石林的奇峰怪石，大自然的鬼斧神工。", "斗南花市，春城永不落幕的浪漫。"],
+            "丽江市": ["大研古城的石板路，邂逅一米阳光。", "玉龙雪山，蓝月谷的蓝眼泪。", "束河古镇的安静午后，岁月静好。"],
+            "西安市": ["兵马俑的千军万马，震撼千年。", "大雁塔的喷泉，大唐不夜城繁华。", "肉夹馍与凉皮，舌尖上的长安。"],
+            "延安市": ["宝塔山下的红色记忆。", "壶口瀑布，黄河在咆哮。", "窑洞里的陕北民歌，淳朴动人。"],
+            "杭州市": ["西湖断桥，烟雨朦胧如画。", "龙井村品茶，满山茶香。", "灵隐寺的钟声，禅意悠悠。"],
+            "乌镇": ["东栅的晨雾，水墨江南。", "西栅的夜色，枕水人家。", "蓝印花布作坊，传统手艺。"],
+            "南京市": ["中山陵的梧桐大道，庄重肃穆。", "夫子庙秦淮河，桨声灯影。", "南京博物院，六朝古都底蕴。"],
+            "苏州市": ["拙政园的移步换景，江南园林之魂。", "平江路听评弹，小桥流水。", "苏州博物馆，光影几何之美。"],
+            "桂林市": ["漓江竹筏，山水甲天下。", "阳朔西街，异国情调。", "龙脊梯田，大地最壮美的曲线。"],
+            "南宁市": ["青秀山，城市绿肺。", "中山路夜市，美食天堂。", "方特东盟神画，欢乐奇遇。"]
+        };
+        if (defaultDescs[cityName]) return [...defaultDescs[cityName]];
+        return ["✨ 这里留下过美好的足迹，等待你的故事。", "🌟 旅途的风景，用心记录每一刻。"];
+    }
+
+    // 批量构建所有城市数据
+    function buildAllCitiesData() {
+        const allCitiesSet = new Set();
+        for (let province in provinceCitiesMap) {
+            provinceCitiesMap[province].forEach(city => allCitiesSet.add(city));
+        }
+        // 额外手动添加一些城市的支持 (确保所有列出的城市都有数据)
+        for (let city of allCitiesSet) {
+            if (!cityData[city]) {
+                cityData[city] = {
+                    photos: initCityPhotos(city),
+                    descriptions: initCityDescriptions(city)
+                };
+            }
+        }
+        // 保证直辖市/独立城市也完全
+        if (!cityData["北京市"]) cityData["北京市"] = { photos: initCityPhotos("北京市"), descriptions: initCityDescriptions("北京市") };
+        if (!cityData["上海市"]) cityData["上海市"] = { photos: initCityPhotos("上海市"), descriptions: initCityDescriptions("上海市") };
+    }
+
+    buildAllCitiesData();
+
+    // 当前选中的城市 (对象存储当前城市名)
+    let currentCity = null;
+    let currentProvince = null;
+
+    // ---------- DOM 元素 ----------
+    const provinceNameSpan = document.getElementById("selectedProvinceName");
+    const cityButtonsDiv = document.getElementById("cityButtonsContainer");
+    const photoGalleryDiv = document.getElementById("photoGalleryContainer");
+    const descListDiv = document.getElementById("descListContainer");
+    const newDescInput = document.getElementById("newDescInput");
+    const addDescBtn = document.getElementById("addDescBtn");
+
+    // 渲染城市按钮 (根据省份)
+    function renderCityButtons(province) {
+        const cities = provinceCitiesMap[province];
+        if (!cities || cities.length === 0) {
+            cityButtonsDiv.innerHTML = `<div class="no-data-tip">🏝️ 该省份暂无收录城市，可探索其他区域~</div>`;
+            return;
+        }
+        let buttonsHtml = "";
+        cities.forEach(city => {
+            const activeClass = (currentCity === city) ? "active" : "";
+            buttonsHtml += `<button class="city-btn ${activeClass}" data-city="${city}">${city}</button>`;
+        });
+        cityButtonsDiv.innerHTML = buttonsHtml;
+
+        // 绑定城市按钮事件
+        document.querySelectorAll(".city-btn").forEach(btn => {
+            btn.addEventListener("click", (e) => {
+                const cityName = btn.getAttribute("data-city");
+                if (cityName) {
+                    selectCity(cityName, province);
+                }
+            });
+        });
+    }
+
+    // 选中城市后更新照片和描述以及高亮
+    function selectCity(city, province) {
+        if (!cityData[city]) {
+            // 如果数据不存在，动态生成基础数据
+            cityData[city] = {
+                photos: initCityPhotos(city),
+                descriptions: [`${city}，旅途中的宝藏之地。添加你的专属记忆吧~`]
+            };
+        }
+        currentCity = city;
+        currentProvince = province;
+        // 更新左侧省份高亮展示
+        provinceNameSpan.innerHTML = `${province}  ·  ${city}`;
+        // 刷新城市按钮高亮
+        renderCityButtons(province);
+        // 刷新照片墙
+        renderPhotos(city);
+        // 刷新描述列表
+        renderDescriptions(city);
+    }
+
+    // 渲染照片
+    function renderPhotos(city) {
+        const cityInfo = cityData[city];
+        if (!cityInfo || !cityInfo.photos || cityInfo.photos.length === 0) {
+            photoGalleryDiv.innerHTML = `<div class="empty-tip">📷 暂无照片，下次旅行记得拍照~</div>`;
+            return;
+        }
+        let photoHtml = "";
+        cityInfo.photos.forEach((photoUrl, idx) => {
+            photoHtml += `
+                <div class="photo-card">
+                    <img src="${photoUrl}" alt="${city}风景" loading="lazy" onerror="this.src='https://picsum.photos/id/30/300/200'">
+                </div>
+            `;
+        });
+        photoGalleryDiv.innerHTML = photoHtml;
+    }
+
+    // 渲染描述列表
+    function renderDescriptions(city) {
+        const cityInfo = cityData[city];
+        if (!cityInfo || !cityInfo.descriptions || cityInfo.descriptions.length === 0) {
+            descListDiv.innerHTML = `<div class="empty-tip">📖 还没有描述，点击上方添加你的旅行故事吧 ✨</div>`;
+            return;
+        }
+        let descHtml = "";
+        cityInfo.descriptions.forEach((desc, index) => {
+            descHtml += `<div class="desc-item">✍️ ${escapeHtml(desc)}</div>`;
+        });
+        descListDiv.innerHTML = descHtml;
+    }
+
+    // 简单防XSS
+    function escapeHtml(str) {
+        return str.replace(/[&<>]/g, function(m) {
+            if (m === '&') return '&amp;';
+            if (m === '<') return '&lt;';
+            if (m === '>') return '&gt;';
+            return m;
+        }).replace(/[\uD800-\uDBFF][\uDC00-\uDFFF]/g, function(c) {
+            return c;
+        });
+    }
+
+    // 添加描述逻辑
+    function addDescriptionToCurrentCity() {
+        if (!currentCity) {
+            alert("请先点击地图上的省份，再选择一个城市～");
+            return;
+        }
+        const newDesc = newDescInput.value.trim();
+        if (newDesc === "") {
+            alert("请写一些旅行记忆吧～");
+            return;
+        }
+        if (!cityData[currentCity]) {
+            cityData[currentCity] = { photos: initCityPhotos(currentCity), descriptions: [] };
+        }
+        cityData[currentCity].descriptions.push(newDesc);
+        // 重新渲染描述区
+        renderDescriptions(currentCity);
+        // 清空输入框
+        newDescInput.value = "";
+    }
+
+    // 地图点击省份处理 (省份名可能包含“省”,“市”,“自治区”等，需要做模糊匹配)
+    function handleProvinceClick(provinceRawName) {
+        // 省份名称映射表：因为echarts地图返回的名称比如 "北京","上海","广东","四川","云南","陕西","浙江","江苏","广西" 等
+        // 我们需要匹配到 provinceCitiesMap 中的标准key
+        let matchedProvince = null;
+        // 先直接匹配
+        if (provinceCitiesMap[provinceRawName]) {
+            matchedProvince = provinceRawName;
+        } else {
+            // 模糊匹配（处理带后缀的情况：广西壮族自治区 -> 广西壮族自治区，但我们的map中有广西壮族自治区）
+            for (let key in provinceCitiesMap) {
+                if (provinceRawName.includes(key) || key.includes(provinceRawName)) {
+                    matchedProvince = key;
+                    break;
+                }
+                // 特别处理: 例如"北京"匹配"北京市"
+                if ((key === "北京市" && provinceRawName === "北京") || (key === "上海市" && provinceRawName === "上海")) {
+                    matchedProvince = key;
+                    break;
+                }
+                if ((provinceRawName === "广西" && key === "广西壮族自治区") || (provinceRawName === "新疆" && key === "新疆维吾尔自治区")) {
+                    matchedProvince = key;
+                    break;
+                }
+            }
+            // 额外手动映射直辖市
+            if (!matchedProvince) {
+                if (provinceRawName === "北京") matchedProvince = "北京市";
+                else if (provinceRawName === "上海") matchedProvince = "上海市";
+                else if (provinceRawName === "广东") matchedProvince = "广东省";
+                else if (provinceRawName === "四川") matchedProvince = "四川省";
+                else if (provinceRawName === "云南") matchedProvince = "云南省";
+                else if (provinceRawName === "陕西") matchedProvince = "陕西省";
+                else if (provinceRawName === "浙江") matchedProvince = "浙江省";
+                else if (provinceRawName === "江苏") matchedProvince = "江苏省";
+                else if (provinceRawName === "广西") matchedProvince = "广西壮族自治区";
+            }
+        }
+
+        if (matchedProvince && provinceCitiesMap[matchedProvince]) {
+            currentProvince = matchedProvince;
+            provinceNameSpan.innerHTML = `${matchedProvince}`;
+            // 展示该省份下的城市按钮
+            renderCityButtons(matchedProvince);
+            // 如果有城市，默认选中第一个城市
+            const cities = provinceCitiesMap[matchedProvince];
+            if (cities && cities.length > 0) {
+                const firstCity = cities[0];
+                // 确保数据存在
+                if (!cityData[firstCity]) {
+                    cityData[firstCity] = { photos: initCityPhotos(firstCity), descriptions: initCityDescriptions(firstCity) };
+                }
+                selectCity(firstCity, matchedProvince);
+            } else {
+                // 没有城市数据清空右侧提示
+                photoGalleryDiv.innerHTML = `<div class="empty-tip">🏞️ 该省份暂未收录城市信息，试试其他省份吧～</div>`;
+                descListDiv.innerHTML = `<div class="empty-tip">🗺️ 点击其他省份，探索更多风景</div>`;
+                currentCity = null;
+            }
+        } else {
+            // 未收录的省份，友好提示
+            provinceNameSpan.innerHTML = `${provinceRawName} (暂未收录详情)`;
+            cityButtonsDiv.innerHTML = `<div class="no-data-tip">🌿 该省份旅游数据正在完善中，点击其他热门省份吧~</div>`;
+            photoGalleryDiv.innerHTML = `<div class="empty-tip">📸 数据开发中，期待您亲临打卡</div>`;
+            descListDiv.innerHTML = `<div class="empty-tip">✨ 欢迎推荐该省份的旅行照片与故事</div>`;
+            currentCity = null;
+        }
+    }
+
+    // 初始化中国地图
+    function initChinaMap() {
+        const chartDom = document.getElementById('chinaMap');
+        const myChart = echarts.init(chartDom);
+        const option = {
+            title: {
+                show: false
+            },
+            tooltip: {
+                trigger: 'item',
+                formatter: '{b}<br/>点击查看城市风光',
+                backgroundColor: 'rgba(44,62,47,0.9)',
+                borderColor: '#e6a017',
+                borderWidth: 1,
+                textStyle: { color: 'white', fontSize: 12 }
+            },
+            series: [{
+                name: '中国地图',
+                type: 'map',
+                map: 'china',
+                roam: false,
+                zoom: 1.2,
+                scaleLimit: { min: 0.8, max: 2 },
+                label: {
+                    normal: {
+                        show: true,
+                        fontSize: 10,
+                        color: '#2c5a3e',
+                        fontWeight: '500'
+                    },
+                    emphasis: {
+                        show: true,
+                        color: '#e6a017',
+                        fontSize: 12
+                    }
+                },
+                itemStyle: {
+                    normal: {
+                        borderColor: '#cbbd8c',
+                        borderWidth: 0.8,
+                        areaColor: '#e0e6c3',
+                        shadowBlur: 3,
+                        shadowColor: 'rgba(0,0,0,0.1)'
+                    },
+                    emphasis: {
+                        areaColor: '#f0cf8e',
+                        borderWidth: 1.2,
+                        borderColor: '#b3742e',
+                        shadowBlur: 6
+                    }
+                }
+            }],
+            backgroundColor: '#fef9e8'
+        };
+        myChart.setOption(option);
+        // 地图点击事件
+        myChart.off('click'); // 避免重复绑定
+        myChart.on('click', function(params) {
+            if (params.componentType === 'series' && params.seriesType === 'map') {
+                const provinceName = params.name;
+                if (provinceName) {
+                    handleProvinceClick(provinceName);
+                }
+            }
+        });
+        // 默认加载后，展示默认省份例如北京市效果(可选)
+        setTimeout(() => {
+            handleProvinceClick("北京市");
+        }, 200);
+        window.addEventListener('resize', () => { myChart.resize(); });
+    }
+
+    // 绑定添加描述按钮事件
+    addDescBtn.addEventListener("click", addDescriptionToCurrentCity);
+    newDescInput.addEventListener("keypress", (e) => {
+        if (e.key === "Enter") addDescriptionToCurrentCity();
+    });
+
+    // 启动地图
+    initChinaMap();
+</script>
+</body>
+</html>
